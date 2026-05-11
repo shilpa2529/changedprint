@@ -166,8 +166,8 @@ export async function handlePayments(request, env, path, authResult) {
   if (path === '/api/payments/transactions' && method === 'GET') {
     if (!['admin', 'staff'].includes(user.role)) return jsonResponse({ error: 'Forbidden' }, 403);
     const url = new URL(request.url);
-    const limit = parseInt(url.searchParams.get('limit') || '50');
-    const offset = parseInt(url.searchParams.get('offset') || '0');
+    const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get('limit')) || 50));
+    const offset = Math.max(0, parseInt(url.searchParams.get('offset')) || 0);
 
     const transactions = await env.DB.prepare(`
       SELECT id, order_number, customer_name, customer_phone, total_amount,

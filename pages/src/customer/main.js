@@ -179,7 +179,7 @@ function renderApp(user) {
               <div class="sidebar-user-name">${user.name}</div>
               <div class="sidebar-user-email">${user.email}</div>
             </div>
-            <button class="sidebar-logout" onclick="doLogout()">🚪 Logout</button>
+            <button class="sidebar-logout" title="Logout" onclick="doLogout()">🚪</button>
           </div>
         </div>
       </aside>
@@ -195,11 +195,20 @@ function renderApp(user) {
     document.querySelectorAll('.sidebar-item').forEach(el => {
       el.classList.toggle('active', el.dataset.page === page);
     });
+    // Hide outer sidebar+topbar on dashboard (it has its own full layout)
+    const outerSidebar = document.querySelector('.customer-layout > .sidebar');
+    const customerLayout = document.querySelector('.customer-layout');
+    if (page === 'dashboard') {
+      if (outerSidebar) outerSidebar.style.display = 'none';
+      if (customerLayout) customerLayout.style.gridTemplateColumns = '1fr';
+    } else {
+      if (outerSidebar) outerSidebar.style.display = '';
+      if (customerLayout) customerLayout.style.gridTemplateColumns = '';
+    }
     renderPage(page, user);
   };
 
   window.doLogout = () => {
-    if (!confirm("Are you sure you want to log out?")) return;
     window.api.clearAuth();
     localStorage.removeItem('qp_user');
     renderAuth();

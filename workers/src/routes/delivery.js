@@ -1,7 +1,15 @@
 import { jsonResponse } from '../lib/helpers.js';
-import { requireRole } from '../lib/auth.js';
+import { requireAuth, requireRole } from '../lib/auth.js';
 
 export async function handleDelivery(request, env, path, authResult) {
+  // Customer address endpoints — only need auth, not admin role
+  if (path === '/api/delivery/addresses') {
+    const authError = requireAuth(authResult);
+    if (authError) return authError;
+    return handleAddresses(request, env, authResult.user);
+  }
+
+  // All other delivery routes need admin/staff/delivery role
   const roleError = requireRole(authResult, ['admin', 'staff', 'delivery']);
   if (roleError) return roleError;
 
@@ -63,17 +71,35 @@ export async function handleDelivery(request, env, path, authResult) {
 
   // GET /api/delivery/addresses - customer addresses
   if (path === '/api/delivery/addresses' && method === 'GET') {
-    const userId = authResult.user.id;
+    return handleAddresses(request, env, authResult.user);
+  }
+
+  // POST /api/delivery/addresses - add address
+  if (path === '/api/delivery/addresses' && method === 'POST') {
+    return handleAddresses(request, env, authResult.user);
+  }
+
+  return jsonResponse({ error: 'Delivery endpoint not found' }, 404);
+}
+
+// Standalone address handler — accessible to all authenticated users
+async function handleAddresses(request, env, user) {
+  const method = request.method;
+  const userId = Number(user.id);
+
+  if (method === 'GET') {
     const addresses = await env.DB.prepare(
       'SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, id DESC'
     ).bind(userId).all();
     return jsonResponse({ addresses: addresses.results });
   }
 
-  // POST /api/delivery/addresses - add address
-  if (path === '/api/delivery/addresses' && method === 'POST') {
-    const userId = authResult.user.id;
+  if (method === 'POST') {
     const { label, line1, line2, city, state, pincode, is_default } = await request.json();
+
+    if (!line1 || !city || !state || !pincode) {
+      return jsonResponse({ error: 'line1, city, state and pincode are required' }, 400);
+    }
 
     if (is_default) {
       await env.DB.prepare('UPDATE addresses SET is_default = 0 WHERE user_id = ?').bind(userId).run();
@@ -86,5 +112,5 @@ export async function handleDelivery(request, env, path, authResult) {
     return jsonResponse({ address: addr }, 201);
   }
 
-  return jsonResponse({ error: 'Delivery endpoint not found' }, 404);
+  return jsonResponse({ error: 'Method not allowed' }, 405);
 }

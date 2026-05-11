@@ -12,17 +12,16 @@ export async function handleOrders(request, env, path, authResult) {
   // GET /api/orders - list orders
   if (path === '/api/orders' && method === 'GET') {
     const { offset, limit, page } = paginate(url.searchParams.get('page'), url.searchParams.get('limit'));
-    const status = url.searchParams.get('status');
-    const search = url.searchParams.get('search');
+    const status = url.searchParams.get('status') || null;
+    const search = url.searchParams.get('search') || null;
 
     let query, countQuery;
-    const params = [];
+    const filterParams = []; // params for WHERE clause only (no LIMIT/OFFSET)
 
     if (user.role === 'customer') {
-      // Customers see only their orders
       let where = 'WHERE o.user_id = ?';
-      params.push(user.id);
-      if (status) { where += ' AND o.status = ?'; params.push(status); }
+      filterParams.push(Number(user.id));
+      if (status) { where += ' AND o.status = ?'; filterParams.push(status); }
 
       query = `SELECT o.*, GROUP_CONCAT(f.original_name) as file_names 
                FROM orders o 
@@ -31,12 +30,11 @@ export async function handleOrders(request, env, path, authResult) {
                ${where} GROUP BY o.id ORDER BY o.created_at DESC LIMIT ? OFFSET ?`;
       countQuery = `SELECT COUNT(*) as total FROM orders o ${where}`;
     } else {
-      // Admin/staff see all orders
       let where = 'WHERE 1=1';
-      if (status) { where += ' AND o.status = ?'; params.push(status); }
-      if (search) { 
-        where += ' AND (o.customer_name LIKE ? OR o.customer_phone LIKE ? OR o.order_number LIKE ?)'; 
-        params.push(`%${search}%`, `%${search}%`, `%${search}%`); 
+      if (status) { where += ' AND o.status = ?'; filterParams.push(status); }
+      if (search) {
+        where += ' AND (o.customer_name LIKE ? OR o.customer_phone LIKE ? OR o.order_number LIKE ?)';
+        filterParams.push(`%${search}%`, `%${search}%`, `%${search}%`);
       }
 
       query = `SELECT o.*, GROUP_CONCAT(f.original_name) as file_names 
@@ -47,14 +45,15 @@ export async function handleOrders(request, env, path, authResult) {
       countQuery = `SELECT COUNT(*) as total FROM orders o ${where}`;
     }
 
+    // filterParams for COUNT, filterParams + pagination for main query
     const [orders, countResult] = await Promise.all([
-      env.DB.prepare(query).bind(...params, limit, offset).all(),
-      env.DB.prepare(countQuery).bind(...params).first()
+      env.DB.prepare(query).bind(...filterParams, Number(limit), Number(offset)).all(),
+      env.DB.prepare(countQuery).bind(...filterParams).first()
     ]);
 
     return jsonResponse({
       orders: orders.results,
-      pagination: { page, limit, total: countResult.total, pages: Math.ceil(countResult.total / limit) }
+      pagination: { page, limit, total: countResult?.total ?? 0, pages: Math.ceil((countResult?.total ?? 0) / limit) }
     });
   }
 

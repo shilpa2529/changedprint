@@ -72,15 +72,14 @@ export async function handleAdmin(request, env, path, authResult) {
   if (path === '/api/admin/users' && method === 'GET') {
     if (user.role !== 'admin') return jsonResponse({ error: 'Admin only' }, 403);
     const { offset, limit, page } = paginate(url.searchParams.get('page'));
-    const role = url.searchParams.get('role');
+    const role = url.searchParams.get('role') || null;
 
     let query = 'SELECT id, name, email, phone, role, is_active, created_at FROM users';
-    const params = [];
-    if (role) { query += ' WHERE role = ?'; params.push(role); }
+    const filterParams = [];
+    if (role) { query += ' WHERE role = ?'; filterParams.push(role); }
     query += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
-    params.push(limit, offset);
 
-    const users = await env.DB.prepare(query).bind(...params).all();
+    const users = await env.DB.prepare(query).bind(...filterParams, Number(limit), Number(offset)).all();
     return jsonResponse({ users: users.results });
   }
 
